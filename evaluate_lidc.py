@@ -42,8 +42,27 @@ def initialize_networks(epochs):
             print(f"Warning: Weights for epoch {epoch} not found.")
     return networks
 
+def dice_mean_cal(pred, label, eps=1e-7):
+    """
+    Compute the mean Dice coefficient across all generated samples for a
+    single input. `pred` is expected to have shape (num_samples, *rest) and
+    `label` is the corresponding ground-truth mask.
+    """
+    pred = pred.float()
+    label = label.float()
+    num_samples = pred.size(0)
+    dices = []
+    for i in range(num_samples):
+        p = pred[i].reshape(-1)
+        l = label.reshape(-1)
+        inter = torch.sum(p * l)
+        denom = torch.sum(p) + torch.sum(l)
+        d = (2.0 * inter + eps) / (denom + eps)
+        dices.append(d.item())
+    return sum(dices) / num_samples
+
 # Initialize scores
-ged_score = dice_max2_score = hm_iou_score = 0
+ged_score = dice_max2_score = hm_iou_score = dice_mean_score = 0
 networks = initialize_networks(args.epochs)
 
 # Log the weights being used
@@ -96,12 +115,14 @@ for i_batch, sampled_batch in enumerate(test_loader):
         score = hm_iou_cal(pred_eval, label_four_batch[index])
         hm_iou_score += score
         dice_max2_score += dice_max_cal2(pred_eval, label_four_batch[index])
+        dice_mean_score += dice_mean_cal(pred_eval, label_four_batch[index])
         ged_score += ged_score_iter
 
 # Calculate average scores
 ged = ged_score / len(test_indices)
 dice_max2 = dice_max2_score / len(test_indices)
+dice_mean = dice_mean_score / len(test_indices)
 hm_iou = hm_iou_score / len(test_indices)
 
-print(f"ged_score: {ged}, dice_max_score2: {dice_max2}, hm_iou_score: {hm_iou}")
-logging.info(f"ged_score: {ged}, dice_max_score2: {dice_max2}, hm_iou_score: {hm_iou}")
+print(f"ged_score: {ged}, dice_max_score2: {dice_max2}, dice_mean_score: {dice_mean}, hm_iou_score: {hm_iou}")
+logging.info(f"ged_score: {ged}, dice_max_score2: {dice_max2}, dice_mean_score: {dice_mean}, hm_iou_score: {hm_iou}")
